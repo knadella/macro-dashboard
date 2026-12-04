@@ -1,0 +1,46 @@
+name: Refresh dashboard
+
+on:
+  schedule:
+    # Weekdays 14:15 UTC, after StatCan's 8:30 ET releases
+    - cron: '15 14 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out this site
+        uses: actions/checkout@v4
+
+      - name: Check out the pipeline
+        uses: actions/checkout@v4
+        with:
+          repository: knadella/macro_kpi_update
+          ref: ${{ vars.SOURCE_REF || 'main' }}
+          path: pipeline
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Build data.json
+        run: |
+          pip install pandas requests pyyaml
+          python pipeline/pipelines/dashboard_export.py --output data.json
+          cp pipeline/dashboard/index.html index.html
+
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html data.json
+          if git diff --staged --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Refresh dashboard ($(date -u +%F))"
+            git push
+          fi
